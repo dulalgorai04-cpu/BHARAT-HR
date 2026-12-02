@@ -1,0 +1,646 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1: Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Hardened Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isSuperAdmin() {
+      return isSignedIn() &&
+             request.auth.token.email_verified == true &&
+             request.auth.token.email == 'dulalgorai04@gmail.com';
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isBoundedString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || data[field] == null || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidMemberList(listVal) {
+      return listVal is list && listVal.size() >= 1 && listVal.size() <= 50 && listVal[0] is string;
+    }
+
+    function hasTenantMetadata(data, companyId) {
+      return data.companyId == companyId &&
+             isValidId(data.companyId) &&
+             isValidId(data.ownerUid) &&
+             isValidMemberList(data.memberUids) &&
+             data.ownerUid in data.memberUids;
+    }
+
+    function isTenantMember(data) {
+      return isSignedIn() && (
+        data.ownerUid == request.auth.uid ||
+        request.auth.uid in data.memberUids
+      );
+    }
+
+    function isTenantAdmin(data) {
+      return isSignedIn() && (data.ownerUid == request.auth.uid || isSuperAdmin());
+    }
+
+    function companyExistsForOwner(companyId) {
+      return exists(/databases/$(database)/documents/companies/$(companyId)) &&
+             get(/databases/$(database)/documents/companies/$(companyId)).data.ownerUid == request.auth.uid;
+    }
+
+    // --- Validation Blueprints (Anti-Update-Gap) ---
+    function isValidUserProfile(data) {
+      return isValidId(data.userId) &&
+             isNonEmptyString(data.displayName, 120) &&
+             isOptionalString(data, 'email', 200) &&
+             isOptionalString(data, 'phone', 30) &&
+             isOptionalString(data, 'employeeCode', 60) &&
+             data.activeRole in ['SUPER_ADMIN', 'COMPANY_ADMIN', 'EMPLOYEE'] &&
+             isOptionalString(data, 'activeCompanyId', 128) &&
+             data.language in ['en', 'hi'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCompany(data) {
+      return isValidId(data.ownerUid) &&
+             isValidMemberList(data.memberUids) &&
+             data.ownerUid in data.memberUids &&
+             isNonEmptyString(data.companyCode, 40) &&
+             isNonEmptyString(data.name, 160) &&
+             isOptionalString(data, 'address', 300) &&
+             isOptionalString(data, 'state', 80) &&
+             isOptionalString(data, 'establishmentName', 160) &&
+             isOptionalString(data, 'establishmentAddress', 300) &&
+             isOptionalString(data, 'principalEmployer', 200) &&
+             isOptionalString(data, 'workLocation', 200) &&
+             isOptionalString(data, 'poNumber', 80) &&
+             isOptionalString(data, 'department', 100) &&
+             isOptionalString(data, 'planName', 60) &&
+             data.active is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidEmployee(data, companyId) {
+      return hasTenantMetadata(data, companyId) &&
+             data.serialNo is int && data.serialNo >= 1 && data.serialNo <= 100000 &&
+             isNonEmptyString(data.employeeCode, 40) &&
+             isNonEmptyString(data.name, 120) &&
+             isOptionalString(data, 'fatherHusbandName', 120) &&
+             data.gender in ['Male', 'Female', 'Other'] &&
+             isOptionalString(data, 'designation', 100) &&
+             isOptionalString(data, 'department', 100) &&
+             isNonEmptyString(data.skillCategory, 60) &&
+             isOptionalString(data, 'grade', 40) &&
+             data.dailyRate is number && data.dailyRate >= 0 && data.dailyRate <= 1000000 &&
+             isOptionalString(data, 'joiningDate', 30) &&
+             isOptionalString(data, 'exitDate', 30) &&
+             isOptionalString(data, 'residentialAddress', 300) &&
+             isOptionalString(data, 'shiftGroup', 60) &&
+             isOptionalString(data, 'linkedUserId', 128) &&
+             data.active is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSlipDetails(data, companyId) {
+      return data.companyId == companyId &&
+             isValidId(data.companyId) &&
+             isValidId(data.ownerUid) &&
+             isValidId(data.employeeId) &&
+             isNonEmptyString(data.employeeCode, 40) &&
+             isOptionalString(data, 'linkedUserId', 128) &&
+             isOptionalString(data, 'fatherHusbandName', 120) &&
+             isOptionalString(data, 'uan', 40) &&
+             isOptionalString(data, 'esicNo', 40) &&
+             isOptionalString(data, 'bankAccount', 40) &&
+             isOptionalString(data, 'ifsc', 25) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidControlPeriod(data, companyId) {
+      return hasTenantMetadata(data, companyId) &&
+             data.year is int && data.year >= 2000 && data.year <= 2100 &&
+             data.month is int && data.month >= 1 && data.month <= 12 &&
+             data.locked is bool &&
+             (!('extraHolidayDates' in data) || (data.extraHolidayDates is list && data.extraHolidayDates.size() <= 31 && (data.extraHolidayDates.size() == 0 || data.extraHolidayDates[0] is string))) &&
+             isOptionalString(data, 'notes', 500) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAttendance(data, companyId) {
+      return hasTenantMetadata(data, companyId) &&
+             isNonEmptyString(data.periodId, 20) &&
+             isValidId(data.employeeId) &&
+             data.dailyCodes is list && data.dailyCodes.size() <= 31 &&
+             (data.dailyCodes.size() == 0 || data.dailyCodes[0] is string) &&
+             data.otHours is number && data.otHours >= 0 && data.otHours <= 500 &&
+             isOptionalString(data, 'remarks', 300) &&
+             isOptionalString(data, 'sourceRef', 120) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidHoliday(data, companyId) {
+      return hasTenantMetadata(data, companyId) &&
+             isNonEmptyString(data.dateIso, 20) &&
+             isOptionalString(data, 'dayName', 30) &&
+             isNonEmptyString(data.holidayName, 140) &&
+             isOptionalString(data, 'basis', 80) &&
+             data.countAsNhFh is bool &&
+             data.oneOff is bool &&
+             isOptionalString(data, 'notes', 300) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidRateRevision(data, companyId) {
+      return hasTenantMetadata(data, companyId) &&
+             isNonEmptyString(data.revisionLabel, 80) &&
+             isNonEmptyString(data.effectiveDate, 30) &&
+             data.pfRatePercent is number && data.pfRatePercent >= 0 && data.pfRatePercent <= 100 &&
+             data.pfWageCeiling is number && data.pfWageCeiling >= 0 && data.pfWageCeiling <= 10000000 &&
+             data.esiRatePercent is number && data.esiRatePercent >= 0 && data.esiRatePercent <= 100 &&
+             data.esiWageCeiling is number && data.esiWageCeiling >= 0 && data.esiWageCeiling <= 10000000 &&
+             data.otMultiple is number && data.otMultiple >= 0 && data.otMultiple <= 10 &&
+             data.hoursPerDay is number && data.hoursPerDay > 0 && data.hoursPerDay <= 24 &&
+             data.nhFhMultiple is number && data.nhFhMultiple >= 0 && data.nhFhMultiple <= 10 &&
+             data.monthlyDays is int && data.monthlyDays >= 1 && data.monthlyDays <= 31 &&
+             (!('ptaxSlabs' in data) || (data.ptaxSlabs is list && data.ptaxSlabs.size() <= 20)) &&
+             (!('skilledRates' in data) || (data.skilledRates is list && data.skilledRates.size() <= 50)) &&
+             data.active is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidWageOverride(data, companyId) {
+      return hasTenantMetadata(data, companyId) &&
+             isNonEmptyString(data.periodId, 20) &&
+             isValidId(data.employeeId) &&
+             (!('basicArrear' in data) || data.basicArrear is number) &&
+             (!('vda' in data) || data.vda is number) &&
+             (!('hra' in data) || data.hra is number) &&
+             (!('specialAllowance' in data) || data.specialAllowance is number) &&
+             (!('otherAllowance' in data) || data.otherAllowance is number) &&
+             (!('lastMonthArrears' in data) || data.lastMonthArrears is number) &&
+             (!('lwf' in data) || data.lwf is number) &&
+             (!('otherDeduction' in data) || data.otherDeduction is number) &&
+             data.approved is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidOvertimeEntry(data, companyId) {
+      return hasTenantMetadata(data, companyId) &&
+             isNonEmptyString(data.periodId, 20) &&
+             isValidId(data.employeeId) &&
+             isNonEmptyString(data.dateIso, 20) &&
+             isOptionalString(data, 'occasion', 160) &&
+             data.durationHours is number && data.durationHours > 0 && data.durationHours <= 24 &&
+             isOptionalString(data, 'paymentDate', 30) &&
+             isOptionalString(data, 'remarks', 300) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLeaveSettings(data, companyId) {
+      return hasTenantMetadata(data, companyId) &&
+             data.earnedPerFullMonth is number && data.earnedPerFullMonth >= 0 && data.earnedPerFullMonth <= 31 &&
+             data.daysWorkedThreshold is number && data.daysWorkedThreshold > 0 && data.daysWorkedThreshold <= 31 &&
+             isOptionalString(data, 'instructions', 1000) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLeaveLedger(data, companyId) {
+      return hasTenantMetadata(data, companyId) &&
+             isValidId(data.employeeId) &&
+             data.year is int && data.year >= 2000 && data.year <= 2100 &&
+             data.month is int && data.month >= 1 && data.month <= 12 &&
+             data.openingBalance is number && data.openingBalance >= 0 && data.openingBalance <= 365 &&
+             data.daysWorked is number && data.daysWorked >= 0 && data.daysWorked <= 31 &&
+             data.leaveEnjoyed is number && data.leaveEnjoyed >= 0 && data.leaveEnjoyed <= 365 &&
+             isOptionalString(data, 'fromDate', 30) &&
+             isOptionalString(data, 'toDate', 30) &&
+             (!('wagesEarned' in data) || data.wagesEarned is number) &&
+             data.status in ['APPROVED', 'PENDING', 'REJECTED'] &&
+             isOptionalString(data, 'remarks', 300) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidStatutoryRecord(data, companyId) {
+      return hasTenantMetadata(data, companyId) &&
+             data.registerType in ['ADVANCE_XXII', 'FINE_XXI', 'DEDUCTION_XX', 'ACCIDENT_66', 'EQUAL_REMUNERATION_B', 'ADULT_WORKERS_12', 'FORM_XV', 'FORM_XIV', 'NOTICE'] &&
+             isOptionalString(data, 'periodId', 20) &&
+             isOptionalString(data, 'employeeId', 128) &&
+             isNonEmptyString(data.title, 200) &&
+             isOptionalString(data, 'entryDate', 30) &&
+             (!('amount' in data) || data.amount is number) &&
+             (!('fields' in data) || data.fields is map) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidForm24Snapshot(data, companyId) {
+      return hasTenantMetadata(data, companyId) &&
+             data.year is int && data.year >= 2000 && data.year <= 2100 &&
+             data.month is int && data.month >= 1 && data.month <= 12 &&
+             data.estimatedDaysWorked is number && data.estimatedDaysWorked >= 0 &&
+             data.maxWorkmenDay is int && data.maxWorkmenDay >= 0 &&
+             data.otHours is number && data.otHours >= 0 &&
+             data.mandays is number && data.mandays >= 0 &&
+             data.grossWages is number && data.grossWages >= 0 &&
+             data.pfDeducted is number && data.pfDeducted >= 0 &&
+             data.esiDeducted is number && data.esiDeducted >= 0 &&
+             data.sourceStatus in ['SAVED', 'LIVE'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAuditLog(data, companyId) {
+      return hasTenantMetadata(data, companyId) &&
+             data.actorUid == request.auth.uid &&
+             isOptionalString(data, 'actorEmail', 200) &&
+             isNonEmptyString(data.action, 80) &&
+             isOptionalString(data, 'targetCollection', 80) &&
+             isOptionalString(data, 'targetId', 128) &&
+             isNonEmptyString(data.summary, 400) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    // --- /users/{userId} ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isOwner(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'activeRole', 'language', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'phone', 'employeeCode', 'activeRole', 'activeCompanyId', 'language', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       isOwner(userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'phone', 'employeeCode', 'activeRole', 'activeCompanyId', 'language', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && isOwner(userId);
+    }
+
+    // --- /companies/{companyId} ---
+    match /companies/{companyId} {
+      allow get: if isSignedIn() && isValidId(companyId) && isTenantMember(existing());
+      allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(companyId) &&
+                       isValidCompany(incoming()) &&
+                       incoming().ownerUid == request.auth.uid &&
+                       incoming().keys().hasAll(['ownerUid', 'memberUids', 'companyCode', 'name', 'active', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['ownerUid', 'memberUids', 'companyCode', 'name', 'address', 'state', 'establishmentName', 'establishmentAddress', 'principalEmployer', 'workLocation', 'poNumber', 'department', 'planName', 'active', 'createdAt', 'updatedAt']);
+
+      allow update: if isSignedIn() &&
+                       isValidId(companyId) &&
+                       isValidCompany(incoming()) &&
+                       isTenantAdmin(existing()) &&
+                       incoming().ownerUid == existing().ownerUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'companyCode', 'name', 'address', 'state', 'establishmentName', 'establishmentAddress', 'principalEmployer', 'workLocation', 'poNumber', 'department', 'planName', 'active', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(companyId) && isTenantAdmin(existing());
+
+      // --- /companies/{companyId}/employees/{employeeId} ---
+      match /employees/{employeeId} {
+        allow get: if isSignedIn() && isValidId(companyId) && isValidId(employeeId) && isTenantMember(existing());
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids && resource.data.companyId == companyId;
+
+        allow create: if isSignedIn() && isValidId(companyId) && isValidId(employeeId) &&
+                         isValidEmployee(incoming(), companyId) &&
+                         incoming().ownerUid == request.auth.uid &&
+                         incoming().keys().hasAll(['companyId', 'ownerUid', 'memberUids', 'serialNo', 'employeeCode', 'name', 'gender', 'skillCategory', 'dailyRate', 'active', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['companyId', 'ownerUid', 'memberUids', 'serialNo', 'employeeCode', 'name', 'fatherHusbandName', 'gender', 'designation', 'department', 'skillCategory', 'grade', 'dailyRate', 'joiningDate', 'exitDate', 'residentialAddress', 'shiftGroup', 'linkedUserId', 'active', 'createdAt', 'updatedAt']) &&
+                         companyExistsForOwner(companyId);
+
+        allow update: if isSignedIn() && isValidId(companyId) && isValidId(employeeId) &&
+                         isValidEmployee(incoming(), companyId) &&
+                         isTenantAdmin(existing()) &&
+                         incoming().companyId == existing().companyId &&
+                         incoming().ownerUid == existing().ownerUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'serialNo', 'employeeCode', 'name', 'fatherHusbandName', 'gender', 'designation', 'department', 'skillCategory', 'grade', 'dailyRate', 'joiningDate', 'exitDate', 'residentialAddress', 'shiftGroup', 'linkedUserId', 'active', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(companyId) && isValidId(employeeId) && isTenantAdmin(existing());
+      }
+
+      // --- /companies/{companyId}/slip_details/{employeeId} (Restricted PII) ---
+      match /slip_details/{employeeId} {
+        allow get: if isSignedIn() && isValidId(companyId) && isValidId(employeeId) &&
+                      (existing().ownerUid == request.auth.uid || existing().linkedUserId == request.auth.uid || isSuperAdmin());
+        allow list: if isSignedIn() && resource.data.companyId == companyId &&
+                       (resource.data.ownerUid == request.auth.uid || resource.data.linkedUserId == request.auth.uid);
+
+        allow create: if isSignedIn() && isValidId(companyId) && isValidId(employeeId) &&
+                         isValidSlipDetails(incoming(), companyId) &&
+                         incoming().ownerUid == request.auth.uid &&
+                         incoming().keys().hasAll(['companyId', 'ownerUid', 'employeeId', 'employeeCode', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['companyId', 'ownerUid', 'linkedUserId', 'employeeId', 'employeeCode', 'fatherHusbandName', 'uan', 'esicNo', 'bankAccount', 'ifsc', 'createdAt', 'updatedAt']) &&
+                         companyExistsForOwner(companyId);
+
+        allow update: if isSignedIn() && isValidId(companyId) && isValidId(employeeId) &&
+                         isValidSlipDetails(incoming(), companyId) &&
+                         isTenantAdmin(existing()) &&
+                         incoming().companyId == existing().companyId &&
+                         incoming().ownerUid == existing().ownerUid &&
+                         incoming().employeeId == existing().employeeId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['linkedUserId', 'employeeCode', 'fatherHusbandName', 'uan', 'esicNo', 'bankAccount', 'ifsc', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(companyId) && isValidId(employeeId) && isTenantAdmin(existing());
+      }
+
+      // --- /companies/{companyId}/control_periods/{periodId} ---
+      match /control_periods/{periodId} {
+        allow get: if isSignedIn() && isValidId(companyId) && isValidId(periodId) && isTenantMember(existing());
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids && resource.data.companyId == companyId;
+
+        allow create: if isSignedIn() && isValidId(companyId) && isValidId(periodId) &&
+                         isValidControlPeriod(incoming(), companyId) &&
+                         incoming().ownerUid == request.auth.uid &&
+                         incoming().keys().hasAll(['companyId', 'ownerUid', 'memberUids', 'year', 'month', 'locked', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['companyId', 'ownerUid', 'memberUids', 'year', 'month', 'locked', 'extraHolidayDates', 'notes', 'createdAt', 'updatedAt']) &&
+                         companyExistsForOwner(companyId);
+
+        allow update: if isSignedIn() && isValidId(companyId) && isValidId(periodId) &&
+                         isValidControlPeriod(incoming(), companyId) &&
+                         isTenantAdmin(existing()) &&
+                         incoming().companyId == existing().companyId &&
+                         incoming().ownerUid == existing().ownerUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'year', 'month', 'locked', 'extraHolidayDates', 'notes', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(companyId) && isValidId(periodId) && isTenantAdmin(existing());
+      }
+
+      // --- /companies/{companyId}/attendance/{recordId} ---
+      match /attendance/{recordId} {
+        allow get: if isSignedIn() && isValidId(companyId) && isValidId(recordId) && isTenantMember(existing());
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids && resource.data.companyId == companyId;
+
+        allow create: if isSignedIn() && isValidId(companyId) && isValidId(recordId) &&
+                         isValidAttendance(incoming(), companyId) &&
+                         incoming().ownerUid == request.auth.uid &&
+                         incoming().keys().hasAll(['companyId', 'ownerUid', 'memberUids', 'periodId', 'employeeId', 'dailyCodes', 'otHours', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['companyId', 'ownerUid', 'memberUids', 'periodId', 'employeeId', 'dailyCodes', 'otHours', 'remarks', 'sourceRef', 'createdAt', 'updatedAt']) &&
+                         companyExistsForOwner(companyId);
+
+        allow update: if isSignedIn() && isValidId(companyId) && isValidId(recordId) &&
+                         isValidAttendance(incoming(), companyId) &&
+                         isTenantAdmin(existing()) &&
+                         incoming().companyId == existing().companyId &&
+                         incoming().ownerUid == existing().ownerUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'dailyCodes', 'otHours', 'remarks', 'sourceRef', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(companyId) && isValidId(recordId) && isTenantAdmin(existing());
+      }
+
+      // --- /companies/{companyId}/holidays/{holidayId} ---
+      match /holidays/{holidayId} {
+        allow get: if isSignedIn() && isValidId(companyId) && isValidId(holidayId) && isTenantMember(existing());
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids && resource.data.companyId == companyId;
+
+        allow create: if isSignedIn() && isValidId(companyId) && isValidId(holidayId) &&
+                         isValidHoliday(incoming(), companyId) &&
+                         incoming().ownerUid == request.auth.uid &&
+                         incoming().keys().hasAll(['companyId', 'ownerUid', 'memberUids', 'dateIso', 'holidayName', 'countAsNhFh', 'oneOff', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['companyId', 'ownerUid', 'memberUids', 'dateIso', 'dayName', 'holidayName', 'basis', 'countAsNhFh', 'oneOff', 'notes', 'createdAt', 'updatedAt']) &&
+                         companyExistsForOwner(companyId);
+
+        allow update: if isSignedIn() && isValidId(companyId) && isValidId(holidayId) &&
+                         isValidHoliday(incoming(), companyId) &&
+                         isTenantAdmin(existing()) &&
+                         incoming().companyId == existing().companyId &&
+                         incoming().ownerUid == existing().ownerUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'dateIso', 'dayName', 'holidayName', 'basis', 'countAsNhFh', 'oneOff', 'notes', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(companyId) && isValidId(holidayId) && isTenantAdmin(existing());
+      }
+
+      // --- /companies/{companyId}/rate_revisions/{revisionId} ---
+      match /rate_revisions/{revisionId} {
+        allow get: if isSignedIn() && isValidId(companyId) && isValidId(revisionId) && isTenantMember(existing());
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids && resource.data.companyId == companyId;
+
+        allow create: if isSignedIn() && isValidId(companyId) && isValidId(revisionId) &&
+                         isValidRateRevision(incoming(), companyId) &&
+                         incoming().ownerUid == request.auth.uid &&
+                         incoming().keys().hasAll(['companyId', 'ownerUid', 'memberUids', 'revisionLabel', 'effectiveDate', 'pfRatePercent', 'pfWageCeiling', 'esiRatePercent', 'esiWageCeiling', 'otMultiple', 'hoursPerDay', 'nhFhMultiple', 'monthlyDays', 'active', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['companyId', 'ownerUid', 'memberUids', 'revisionLabel', 'effectiveDate', 'pfRatePercent', 'pfWageCeiling', 'esiRatePercent', 'esiWageCeiling', 'otMultiple', 'hoursPerDay', 'nhFhMultiple', 'monthlyDays', 'ptaxSlabs', 'skilledRates', 'active', 'createdAt', 'updatedAt']) &&
+                         companyExistsForOwner(companyId);
+
+        allow update: if isSignedIn() && isValidId(companyId) && isValidId(revisionId) &&
+                         isValidRateRevision(incoming(), companyId) &&
+                         isTenantAdmin(existing()) &&
+                         incoming().companyId == existing().companyId &&
+                         incoming().ownerUid == existing().ownerUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'revisionLabel', 'effectiveDate', 'pfRatePercent', 'pfWageCeiling', 'esiRatePercent', 'esiWageCeiling', 'otMultiple', 'hoursPerDay', 'nhFhMultiple', 'monthlyDays', 'ptaxSlabs', 'skilledRates', 'active', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(companyId) && isValidId(revisionId) && isTenantAdmin(existing());
+      }
+
+      // --- /companies/{companyId}/wage_overrides/{recordId} ---
+      match /wage_overrides/{recordId} {
+        allow get: if isSignedIn() && isValidId(companyId) && isValidId(recordId) && isTenantMember(existing());
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids && resource.data.companyId == companyId;
+
+        allow create: if isSignedIn() && isValidId(companyId) && isValidId(recordId) &&
+                         isValidWageOverride(incoming(), companyId) &&
+                         incoming().ownerUid == request.auth.uid &&
+                         incoming().keys().hasAll(['companyId', 'ownerUid', 'memberUids', 'periodId', 'employeeId', 'approved', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['companyId', 'ownerUid', 'memberUids', 'periodId', 'employeeId', 'basicArrear', 'vda', 'hra', 'specialAllowance', 'otherAllowance', 'lastMonthArrears', 'lwf', 'otherDeduction', 'approved', 'createdAt', 'updatedAt']) &&
+                         companyExistsForOwner(companyId);
+
+        allow update: if isSignedIn() && isValidId(companyId) && isValidId(recordId) &&
+                         isValidWageOverride(incoming(), companyId) &&
+                         isTenantAdmin(existing()) &&
+                         incoming().companyId == existing().companyId &&
+                         incoming().ownerUid == existing().ownerUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'basicArrear', 'vda', 'hra', 'specialAllowance', 'otherAllowance', 'lastMonthArrears', 'lwf', 'otherDeduction', 'approved', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(companyId) && isValidId(recordId) && isTenantAdmin(existing());
+      }
+
+      // --- /companies/{companyId}/overtime_entries/{entryId} ---
+      match /overtime_entries/{entryId} {
+        allow get: if isSignedIn() && isValidId(companyId) && isValidId(entryId) && isTenantMember(existing());
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids && resource.data.companyId == companyId;
+
+        allow create: if isSignedIn() && isValidId(companyId) && isValidId(entryId) &&
+                         isValidOvertimeEntry(incoming(), companyId) &&
+                         incoming().ownerUid == request.auth.uid &&
+                         incoming().keys().hasAll(['companyId', 'ownerUid', 'memberUids', 'periodId', 'employeeId', 'dateIso', 'durationHours', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['companyId', 'ownerUid', 'memberUids', 'periodId', 'employeeId', 'dateIso', 'occasion', 'durationHours', 'paymentDate', 'remarks', 'createdAt', 'updatedAt']) &&
+                         companyExistsForOwner(companyId);
+
+        allow update: if isSignedIn() && isValidId(companyId) && isValidId(entryId) &&
+                         isValidOvertimeEntry(incoming(), companyId) &&
+                         isTenantAdmin(existing()) &&
+                         incoming().companyId == existing().companyId &&
+                         incoming().ownerUid == existing().ownerUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'dateIso', 'occasion', 'durationHours', 'paymentDate', 'remarks', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(companyId) && isValidId(entryId) && isTenantAdmin(existing());
+      }
+
+      // --- /companies/{companyId}/leave_settings/{settingId} ---
+      match /leave_settings/{settingId} {
+        allow get: if isSignedIn() && isValidId(companyId) && isValidId(settingId) && isTenantMember(existing());
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids && resource.data.companyId == companyId;
+
+        allow create: if isSignedIn() && isValidId(companyId) && isValidId(settingId) &&
+                         isValidLeaveSettings(incoming(), companyId) &&
+                         incoming().ownerUid == request.auth.uid &&
+                         incoming().keys().hasAll(['companyId', 'ownerUid', 'memberUids', 'earnedPerFullMonth', 'daysWorkedThreshold', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['companyId', 'ownerUid', 'memberUids', 'earnedPerFullMonth', 'daysWorkedThreshold', 'instructions', 'createdAt', 'updatedAt']) &&
+                         companyExistsForOwner(companyId);
+
+        allow update: if isSignedIn() && isValidId(companyId) && isValidId(settingId) &&
+                         isValidLeaveSettings(incoming(), companyId) &&
+                         isTenantAdmin(existing()) &&
+                         incoming().companyId == existing().companyId &&
+                         incoming().ownerUid == existing().ownerUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'earnedPerFullMonth', 'daysWorkedThreshold', 'instructions', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(companyId) && isValidId(settingId) && isTenantAdmin(existing());
+      }
+
+      // --- /companies/{companyId}/leave_ledger/{ledgerId} ---
+      match /leave_ledger/{ledgerId} {
+        allow get: if isSignedIn() && isValidId(companyId) && isValidId(ledgerId) && isTenantMember(existing());
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids && resource.data.companyId == companyId;
+
+        allow create: if isSignedIn() && isValidId(companyId) && isValidId(ledgerId) &&
+                         isValidLeaveLedger(incoming(), companyId) &&
+                         incoming().ownerUid == request.auth.uid &&
+                         incoming().keys().hasAll(['companyId', 'ownerUid', 'memberUids', 'employeeId', 'year', 'month', 'openingBalance', 'daysWorked', 'leaveEnjoyed', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['companyId', 'ownerUid', 'memberUids', 'employeeId', 'year', 'month', 'openingBalance', 'daysWorked', 'leaveEnjoyed', 'fromDate', 'toDate', 'wagesEarned', 'status', 'remarks', 'createdAt', 'updatedAt']) &&
+                         companyExistsForOwner(companyId);
+
+        allow update: if isSignedIn() && isValidId(companyId) && isValidId(ledgerId) &&
+                         isValidLeaveLedger(incoming(), companyId) &&
+                         isTenantAdmin(existing()) &&
+                         incoming().companyId == existing().companyId &&
+                         incoming().ownerUid == existing().ownerUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'openingBalance', 'daysWorked', 'leaveEnjoyed', 'fromDate', 'toDate', 'wagesEarned', 'status', 'remarks', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(companyId) && isValidId(ledgerId) && isTenantAdmin(existing());
+      }
+
+      // --- /companies/{companyId}/statutory_records/{recordId} ---
+      match /statutory_records/{recordId} {
+        allow get: if isSignedIn() && isValidId(companyId) && isValidId(recordId) && isTenantMember(existing());
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids && resource.data.companyId == companyId;
+
+        allow create: if isSignedIn() && isValidId(companyId) && isValidId(recordId) &&
+                         isValidStatutoryRecord(incoming(), companyId) &&
+                         incoming().ownerUid == request.auth.uid &&
+                         incoming().keys().hasAll(['companyId', 'ownerUid', 'memberUids', 'registerType', 'title', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['companyId', 'ownerUid', 'memberUids', 'registerType', 'periodId', 'employeeId', 'title', 'entryDate', 'amount', 'fields', 'createdAt', 'updatedAt']) &&
+                         companyExistsForOwner(companyId);
+
+        allow update: if isSignedIn() && isValidId(companyId) && isValidId(recordId) &&
+                         isValidStatutoryRecord(incoming(), companyId) &&
+                         isTenantAdmin(existing()) &&
+                         incoming().companyId == existing().companyId &&
+                         incoming().ownerUid == existing().ownerUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'periodId', 'employeeId', 'title', 'entryDate', 'amount', 'fields', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(companyId) && isValidId(recordId) && isTenantAdmin(existing());
+      }
+
+      // --- /companies/{companyId}/form24_snapshots/{snapshotId} ---
+      match /form24_snapshots/{snapshotId} {
+        allow get: if isSignedIn() && isValidId(companyId) && isValidId(snapshotId) && isTenantMember(existing());
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids && resource.data.companyId == companyId;
+
+        allow create: if isSignedIn() && isValidId(companyId) && isValidId(snapshotId) &&
+                         isValidForm24Snapshot(incoming(), companyId) &&
+                         incoming().ownerUid == request.auth.uid &&
+                         incoming().keys().hasAll(['companyId', 'ownerUid', 'memberUids', 'year', 'month', 'estimatedDaysWorked', 'maxWorkmenDay', 'otHours', 'mandays', 'grossWages', 'pfDeducted', 'esiDeducted', 'sourceStatus', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['companyId', 'ownerUid', 'memberUids', 'year', 'month', 'estimatedDaysWorked', 'maxWorkmenDay', 'otHours', 'mandays', 'grossWages', 'pfDeducted', 'esiDeducted', 'sourceStatus', 'createdAt', 'updatedAt']) &&
+                         companyExistsForOwner(companyId);
+
+        allow update: if isSignedIn() && isValidId(companyId) && isValidId(snapshotId) &&
+                         isValidForm24Snapshot(incoming(), companyId) &&
+                         isTenantAdmin(existing()) &&
+                         incoming().companyId == existing().companyId &&
+                         incoming().ownerUid == existing().ownerUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'estimatedDaysWorked', 'maxWorkmenDay', 'otHours', 'mandays', 'grossWages', 'pfDeducted', 'esiDeducted', 'sourceStatus', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(companyId) && isValidId(snapshotId) && isTenantAdmin(existing());
+      }
+
+      // --- /companies/{companyId}/audit_logs/{logId} (Immutable Append-Only) ---
+      match /audit_logs/{logId} {
+        allow get: if isSignedIn() && isValidId(companyId) && isValidId(logId) && isTenantMember(existing());
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids && resource.data.companyId == companyId;
+
+        allow create: if isSignedIn() && isValidId(companyId) && isValidId(logId) &&
+                         isValidAuditLog(incoming(), companyId) &&
+                         incoming().ownerUid == request.auth.uid &&
+                         incoming().keys().hasAll(['companyId', 'ownerUid', 'memberUids', 'actorUid', 'action', 'summary', 'createdAt']) &&
+                         incoming().keys().hasOnly(['companyId', 'ownerUid', 'memberUids', 'actorUid', 'actorEmail', 'action', 'targetCollection', 'targetId', 'summary', 'createdAt']) &&
+                         companyExistsForOwner(companyId);
+
+        allow update: if false;
+        allow delete: if false;
+      }
+    }
+  }
+}

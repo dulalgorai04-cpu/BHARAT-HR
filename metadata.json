@@ -1,0 +1,6 @@
+{
+  "name": "Bharat HR",
+  "description": "Multi-company Excel-based HRMS implementing all 37 statutory worksheets including Control, Muster Roll (Form XVI), Wage Register (Form XVII), Form XIX Wage Slips, Form No. 15 Leave Ledgers, statutory registers, Form XXIV returns, and A4 PDF/Excel export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

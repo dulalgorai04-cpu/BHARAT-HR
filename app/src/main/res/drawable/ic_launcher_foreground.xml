@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Bold white "BH" monogram centered inside 66dp safe zone (21..87) -->
+    <!-- Letter B -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M27,34 L44,34 C49.5,34 53,37.2 53,42.2 C53,45.6 51.1,48.3 48.1,49.5 C51.8,50.8 54,53.9 54,58.1 C54,64.1 49.8,68 43.2,68 L27,68 Z M35,40.5 L35,47 L42.2,47 C44.5,47 45.8,45.8 45.8,43.7 C45.8,41.7 44.5,40.5 42.2,40.5 Z M35,53 L35,61.5 L42.8,61.5 C45.4,61.5 46.8,60.1 46.8,57.3 C46.8,54.4 45.4,53 42.8,53 Z" />
+    <!-- Letter H -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M58,34 L66,34 L66,47.5 L74,47.5 L74,34 L82,34 L82,68 L74,68 L74,54.5 L66,54.5 L66,68 L58,68 Z" />
+    <!-- Precision amber accent bar underneath BH -->
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M27,73 L82,73 L82,77 L27,77 Z" />
+</vector>

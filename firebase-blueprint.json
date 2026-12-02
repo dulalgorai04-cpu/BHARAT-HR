@@ -1,0 +1,385 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user account profile, role preference, active company selection, and language preference.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the user." },
+        "displayName": { "type": "string", "description": "Full display name." },
+        "email": { "type": "string", "description": "Verified email address." },
+        "phone": { "type": "string", "description": "Optional linked mobile number." },
+        "employeeCode": { "type": "string", "description": "Optional linked Employee ID." },
+        "activeRole": { "type": "string", "enum": ["SUPER_ADMIN", "COMPANY_ADMIN", "EMPLOYEE"], "description": "Current workspace role." },
+        "activeCompanyId": { "type": "string", "description": "Currently selected company tenant ID." },
+        "language": { "type": "string", "enum": ["en", "hi"], "description": "Preferred UI language (English or Hindi)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "activeRole", "language", "createdAt", "updatedAt"]
+    },
+    "Company": {
+      "title": "Company",
+      "description": "Multi-tenant company workspace storing contractor, establishment, principal employer, and site metadata.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "description": "UID of the primary company administrator." },
+        "memberUids": { "type": "array", "description": "Bounded list (<= 50) of authorized member UIDs." },
+        "companyCode": { "type": "string", "description": "Unique short company identifier." },
+        "name": { "type": "string", "description": "Company / Contractor display name." },
+        "address": { "type": "string", "description": "Contractor registered address." },
+        "state": { "type": "string", "description": "State for statutory calendar and PTax." },
+        "establishmentName": { "type": "string", "description": "Establishment name for Form XVI/XVII." },
+        "establishmentAddress": { "type": "string", "description": "Establishment site address." },
+        "principalEmployer": { "type": "string", "description": "Principal employer name and address." },
+        "workLocation": { "type": "string", "description": "Nature and location of work." },
+        "poNumber": { "type": "string", "description": "Work order / PO number." },
+        "department": { "type": "string", "description": "Default department." },
+        "planName": { "type": "string", "description": "Subscription plan tier." },
+        "active": { "type": "boolean", "description": "Whether company workspace is active." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["ownerUid", "memberUids", "companyCode", "name", "active", "createdAt", "updatedAt"]
+    },
+    "Employee": {
+      "title": "Employee",
+      "description": "Company employee master record used across Muster Roll, Wage Register, Wage Slips, and Leave Ledgers.",
+      "type": "object",
+      "properties": {
+        "companyId": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "serialNo": { "type": "integer" },
+        "employeeCode": { "type": "string" },
+        "name": { "type": "string" },
+        "fatherHusbandName": { "type": "string" },
+        "gender": { "type": "string", "enum": ["Male", "Female", "Other"] },
+        "designation": { "type": "string" },
+        "department": { "type": "string" },
+        "skillCategory": { "type": "string" },
+        "grade": { "type": "string" },
+        "dailyRate": { "type": "number" },
+        "joiningDate": { "type": "string" },
+        "exitDate": { "type": "string" },
+        "residentialAddress": { "type": "string" },
+        "shiftGroup": { "type": "string" },
+        "active": { "type": "boolean" },
+        "linkedUserId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyId", "ownerUid", "memberUids", "serialNo", "employeeCode", "name", "gender", "skillCategory", "dailyRate", "active", "createdAt", "updatedAt"]
+    },
+    "SlipDetails": {
+      "title": "SlipDetails",
+      "description": "Restricted employee statutory identifiers (UAN, ESIC, Bank Account) separated for PII isolation.",
+      "type": "object",
+      "properties": {
+        "companyId": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "linkedUserId": { "type": "string" },
+        "employeeId": { "type": "string" },
+        "employeeCode": { "type": "string" },
+        "fatherHusbandName": { "type": "string" },
+        "uan": { "type": "string" },
+        "esicNo": { "type": "string" },
+        "bankAccount": { "type": "string" },
+        "ifsc": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyId", "ownerUid", "employeeId", "employeeCode", "createdAt", "updatedAt"]
+    },
+    "ControlPeriod": {
+      "title": "ControlPeriod",
+      "description": "Control sheet configuration for a payroll month/year driving all registers.",
+      "type": "object",
+      "properties": {
+        "companyId": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "year": { "type": "integer" },
+        "month": { "type": "integer" },
+        "locked": { "type": "boolean" },
+        "extraHolidayDates": { "type": "array" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyId", "ownerUid", "memberUids", "year", "month", "locked", "createdAt", "updatedAt"]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Muster Roll (Form XVI) monthly daily attendance grid for one employee.",
+      "type": "object",
+      "properties": {
+        "companyId": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "periodId": { "type": "string" },
+        "employeeId": { "type": "string" },
+        "dailyCodes": { "type": "array" },
+        "otHours": { "type": "number" },
+        "remarks": { "type": "string" },
+        "sourceRef": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyId", "ownerUid", "memberUids", "periodId", "employeeId", "dailyCodes", "otHours", "createdAt", "updatedAt"]
+    },
+    "HolidayEntry": {
+      "title": "HolidayEntry",
+      "description": "Holiday List calendar item (Jharkhand NH/FH holidays and extra one-off dates).",
+      "type": "object",
+      "properties": {
+        "companyId": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "dateIso": { "type": "string" },
+        "dayName": { "type": "string" },
+        "holidayName": { "type": "string" },
+        "basis": { "type": "string" },
+        "countAsNhFh": { "type": "boolean" },
+        "oneOff": { "type": "boolean" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyId", "ownerUid", "memberUids", "dateIso", "holidayName", "countAsNhFh", "oneOff", "createdAt", "updatedAt"]
+    },
+    "RateRevision": {
+      "title": "RateRevision",
+      "description": "Effective-dated payroll calculation rates, Jharkhand PTax slabs, and Skilled Rates table.",
+      "type": "object",
+      "properties": {
+        "companyId": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "revisionLabel": { "type": "string" },
+        "effectiveDate": { "type": "string" },
+        "pfRatePercent": { "type": "number" },
+        "pfWageCeiling": { "type": "number" },
+        "esiRatePercent": { "type": "number" },
+        "esiWageCeiling": { "type": "number" },
+        "otMultiple": { "type": "number" },
+        "hoursPerDay": { "type": "number" },
+        "nhFhMultiple": { "type": "number" },
+        "monthlyDays": { "type": "integer" },
+        "ptaxSlabs": { "type": "array" },
+        "skilledRates": { "type": "array" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyId", "ownerUid", "memberUids", "revisionLabel", "effectiveDate", "pfRatePercent", "pfWageCeiling", "esiRatePercent", "esiWageCeiling", "otMultiple", "hoursPerDay", "nhFhMultiple", "monthlyDays", "active", "createdAt", "updatedAt"]
+    },
+    "WageOverride": {
+      "title": "WageOverride",
+      "description": "Editable Wage Register (Form XVII) input components per employee and payroll period.",
+      "type": "object",
+      "properties": {
+        "companyId": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "periodId": { "type": "string" },
+        "employeeId": { "type": "string" },
+        "basicArrear": { "type": "number" },
+        "vda": { "type": "number" },
+        "hra": { "type": "number" },
+        "specialAllowance": { "type": "number" },
+        "otherAllowance": { "type": "number" },
+        "lastMonthArrears": { "type": "number" },
+        "lwf": { "type": "number" },
+        "otherDeduction": { "type": "number" },
+        "approved": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyId", "ownerUid", "memberUids", "periodId", "employeeId", "approved", "createdAt", "updatedAt"]
+    },
+    "OvertimeEntry": {
+      "title": "OvertimeEntry",
+      "description": "Overtime Register (Form XXIII) individual occasion record.",
+      "type": "object",
+      "properties": {
+        "companyId": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "periodId": { "type": "string" },
+        "employeeId": { "type": "string" },
+        "dateIso": { "type": "string" },
+        "occasion": { "type": "string" },
+        "durationHours": { "type": "number" },
+        "paymentDate": { "type": "string" },
+        "remarks": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyId", "ownerUid", "memberUids", "periodId", "employeeId", "dateIso", "durationHours", "createdAt", "updatedAt"]
+    },
+    "LeaveSettings": {
+      "title": "LeaveSettings",
+      "description": "Workbook Leave Settings configuration driving Form No. 15 leave accrual.",
+      "type": "object",
+      "properties": {
+        "companyId": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "earnedPerFullMonth": { "type": "number" },
+        "daysWorkedThreshold": { "type": "number" },
+        "instructions": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyId", "ownerUid", "memberUids", "earnedPerFullMonth", "daysWorkedThreshold", "createdAt", "updatedAt"]
+    },
+    "LeaveLedgerEntry": {
+      "title": "LeaveLedgerEntry",
+      "description": "Form No. 15 employee-wise monthly leave with wages ledger entry.",
+      "type": "object",
+      "properties": {
+        "companyId": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "employeeId": { "type": "string" },
+        "year": { "type": "integer" },
+        "month": { "type": "integer" },
+        "openingBalance": { "type": "number" },
+        "daysWorked": { "type": "number" },
+        "leaveEnjoyed": { "type": "number" },
+        "fromDate": { "type": "string" },
+        "toDate": { "type": "string" },
+        "wagesEarned": { "type": "number" },
+        "status": { "type": "string", "enum": ["APPROVED", "PENDING", "REJECTED"] },
+        "remarks": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyId", "ownerUid", "memberUids", "employeeId", "year", "month", "openingBalance", "daysWorked", "leaveEnjoyed", "status", "createdAt", "updatedAt"]
+    },
+    "StatutoryRecord": {
+      "title": "StatutoryRecord",
+      "description": "Generic structured record for workbook statutory forms (Form B, Form 12, Form XXII, Form XXI, Form XX, ESIC Reg 66, Form XV, Form XIV, Notices).",
+      "type": "object",
+      "properties": {
+        "companyId": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "registerType": { "type": "string", "enum": ["ADVANCE_XXII", "FINE_XXI", "DEDUCTION_XX", "ACCIDENT_66", "EQUAL_REMUNERATION_B", "ADULT_WORKERS_12", "FORM_XV", "FORM_XIV", "NOTICE"] },
+        "periodId": { "type": "string" },
+        "employeeId": { "type": "string" },
+        "title": { "type": "string" },
+        "entryDate": { "type": "string" },
+        "amount": { "type": "number" },
+        "fields": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyId", "ownerUid", "memberUids", "registerType", "title", "createdAt", "updatedAt"]
+    },
+    "Form24Snapshot": {
+      "title": "Form24Snapshot",
+      "description": "Form XXIV Calc saved monthly snapshot preserving historical half-yearly return values.",
+      "type": "object",
+      "properties": {
+        "companyId": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "year": { "type": "integer" },
+        "month": { "type": "integer" },
+        "estimatedDaysWorked": { "type": "number" },
+        "maxWorkmenDay": { "type": "integer" },
+        "otHours": { "type": "number" },
+        "mandays": { "type": "number" },
+        "grossWages": { "type": "number" },
+        "pfDeducted": { "type": "number" },
+        "esiDeducted": { "type": "number" },
+        "sourceStatus": { "type": "string", "enum": ["SAVED", "LIVE"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyId", "ownerUid", "memberUids", "year", "month", "estimatedDaysWorked", "maxWorkmenDay", "otHours", "mandays", "grossWages", "pfDeducted", "esiDeducted", "sourceStatus", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable security and payroll audit log entry.",
+      "type": "object",
+      "properties": {
+        "companyId": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "actorUid": { "type": "string" },
+        "actorEmail": { "type": "string" },
+        "action": { "type": "string" },
+        "targetCollection": { "type": "string" },
+        "targetId": { "type": "string" },
+        "summary": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyId", "ownerUid", "memberUids", "actorUid", "action", "summary", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated user private profile and role/company preferences."
+    },
+    "/companies/{companyId}": {
+      "schema": { "$ref": "#/entities/Company" },
+      "description": "Multi-tenant company root documents."
+    },
+    "/companies/{companyId}/employees/{employeeId}": {
+      "schema": { "$ref": "#/entities/Employee" },
+      "description": "Company-scoped employee master records."
+    },
+    "/companies/{companyId}/slip_details/{employeeId}": {
+      "schema": { "$ref": "#/entities/SlipDetails" },
+      "description": "Restricted PII statutory identifiers for wage slips."
+    },
+    "/companies/{companyId}/control_periods/{periodId}": {
+      "schema": { "$ref": "#/entities/ControlPeriod" },
+      "description": "Monthly Control sheet records."
+    },
+    "/companies/{companyId}/attendance/{recordId}": {
+      "schema": { "$ref": "#/entities/AttendanceRecord" },
+      "description": "Form XVI Muster Roll daily attendance grids."
+    },
+    "/companies/{companyId}/holidays/{holidayId}": {
+      "schema": { "$ref": "#/entities/HolidayEntry" },
+      "description": "Holiday List calendar entries."
+    },
+    "/companies/{companyId}/rate_revisions/{revisionId}": {
+      "schema": { "$ref": "#/entities/RateRevision" },
+      "description": "Rates and Skilled Rates dated revisions."
+    },
+    "/companies/{companyId}/wage_overrides/{recordId}": {
+      "schema": { "$ref": "#/entities/WageOverride" },
+      "description": "Editable Wage Register inputs per employee and period."
+    },
+    "/companies/{companyId}/overtime_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/OvertimeEntry" },
+      "description": "Form XXIII Overtime Register entries."
+    },
+    "/companies/{companyId}/leave_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/LeaveSettings" },
+      "description": "Workbook Leave Settings."
+    },
+    "/companies/{companyId}/leave_ledger/{ledgerId}": {
+      "schema": { "$ref": "#/entities/LeaveLedgerEntry" },
+      "description": "Form No. 15 employee-wise monthly leave ledgers."
+    },
+    "/companies/{companyId}/statutory_records/{recordId}": {
+      "schema": { "$ref": "#/entities/StatutoryRecord" },
+      "description": "Statutory registers, certificates, employment cards, and notices."
+    },
+    "/companies/{companyId}/form24_snapshots/{snapshotId}": {
+      "schema": { "$ref": "#/entities/Form24Snapshot" },
+      "description": "Form XXIV Calc saved monthly snapshots."
+    },
+    "/companies/{companyId}/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable company audit logs."
+    }
+  }
+}
